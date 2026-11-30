@@ -3,7 +3,8 @@ import { Zap, Trophy, Award, CheckCircle2, Clock, ChevronLeft, ChevronRight, Use
 import { WeeklyWinner, ClassicStanding, LiveGwData } from '../types';
 import { PlayerAvatar } from './PlayerAvatar';
 import { SquadPopupWrap } from './SquadTooltip';
-import { isGwSettled, shareAmount } from '../services/prizes';
+import { shareAmount } from '../services/prizes';
+import { weeklyAwardView } from '../services/awards';
 import { Reveal } from './scroll-reveal';
 import { RankCard, RankCardList } from './RankCards';
 
@@ -42,7 +43,10 @@ export const WeeklyWinners: React.FC<WeeklyWinnersProps> = ({
     setSelectedGW(next);
   };
 
-  const totalPrizeDistributed = winners.filter(w => w.points > 0 && isGwSettled(w.gw, finishedGws)).length * 50000;
+  // Every gameweek's winner comes from the shared award rules (the live-merged standings), so the round in
+  // progress, or one FPL has finished before the sheet is rebuilt, shows its latest leader like the table above.
+  const weekViews = winners.map(w => weeklyAwardView(w, classicStandings, finishedGws));
+  const totalPrizeDistributed = weekViews.filter(w => w.points > 0).length * 50000;
 
   // Calculate live ranking of 14 managers for selectedGW
   const roundRankings = classicStandings.map(p => {
@@ -67,24 +71,6 @@ export const WeeklyWinners: React.FC<WeeklyWinnersProps> = ({
   const captainOf = (id: number) => {
     const row = liveById.get(id);
     return live && live.gw === selectedGW && row?.captain ? row.captain : null;
-  };
-
-  // The 38-round history below comes from the settled weekly sheet, which can
-  // lag FPL's live corrections while a gameweek is running. For the gameweek
-  // in progress only, take the leader from the live-merged classic standings —
-  // the same source the ranking table above uses — so both halves of this tab
-  // agree. Joint leaders join as "A & B", matching how the sheet stores ties.
-  const liveGwWinner = (gw: number): { winner: string; points: number } | null => {
-    if (!live || !live.isLive || live.gw !== gw) return null;
-    const played = classicStandings
-      .map(p => ({ manager: p.manager, points: p.scores[gw - 1] }))
-      .filter((p): p is { manager: string; points: number } => p.points !== null);
-    if (!played.length) return null;
-    const top = Math.max(...played.map(p => p.points));
-    return {
-      winner: played.filter(p => p.points === top).map(p => p.manager).join(' & '),
-      points: top,
-    };
   };
 
   const top1Score = roundRankings[0]?.points || 0;
@@ -569,11 +555,10 @@ export const WeeklyWinners: React.FC<WeeklyWinnersProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {winners.map((w) => {
-              const liveInfo = liveGwWinner(w.gw);
-              const hasWinner = w.points > 0 || !!liveInfo;
-              const winnerName = liveInfo ? liveInfo.winner : w.winner;
-              const winnerPoints = liveInfo ? liveInfo.points : w.points;
+            {weekViews.map((w) => {
+              const hasWinner = w.points > 0;
+              const winnerName = w.winner;
+              const winnerPoints = w.points;
               return (
                 <div
                   key={w.gw}
@@ -610,7 +595,7 @@ export const WeeklyWinners: React.FC<WeeklyWinnersProps> = ({
                               <p className="text-sm font-bold truncate font-display" style={{ color: 'var(--text-main)' }}>
                                 {winnerName}
                               </p>
-                              {liveInfo && (
+                              {w.provisional && hasWinner && (
                                 <span
                                   className="flex-shrink-0 px-1.5 py-0.5 rounded-full text-[12px] font-mono font-bold uppercase tracking-wider"
                                   style={{
@@ -618,7 +603,7 @@ export const WeeklyWinners: React.FC<WeeklyWinnersProps> = ({
                                     color: 'var(--accent-tertiary)',
                                   }}
                                 >
-                                  Live
+                                  Tạm tính
                                 </span>
                               )}
                             </div>

@@ -2,14 +2,16 @@
  * Triggers.gs — Scheduled refresh management
  * HTCV FPL 2026-2027
  *
- * Two schedules:
+ * Three schedules:
  *   - scheduledFullRefresh  every 6h, full rebuild of settled data
  *   - hourlySettlementCheck hourly, cheap probe that only runs a full refresh
  *                          once a gameweek has actually been finalised
+ *   - lateNightRefresh      every day around 23:00 (Vietnam time): FPL often corrects
+ *                          bonus and other figures late on the day a round ends
  * In-play scoring is not scheduled: the website pulls it from Live.gs.
  */
 
-const TRIGGER_HANDLERS = ["scheduledFullRefresh", "hourlySettlementCheck"];
+const TRIGGER_HANDLERS = ["scheduledFullRefresh", "hourlySettlementCheck", "lateNightRefresh"];
 
 function installTrigger() {
   removeTriggers();
@@ -24,8 +26,16 @@ function installTrigger() {
     .everyHours(1)
     .create();
 
+  // The project time zone is Asia/Ho_Chi_Minh, so this is 23:00 Vietnam time (Google runs it within ~15 min).
+  ScriptApp.newTrigger("lateNightRefresh")
+    .timeBased()
+    .everyDays(1)
+    .atHour(23)
+    .nearMinute(0)
+    .create();
+
   setStateProperty_("triggers_installed_at", new Date().toISOString());
-  logStatus("Triggers installed: full refresh every 6h + hourly settlement check.");
+  logStatus("Triggers installed: full refresh every 6h + hourly settlement check + daily 23:00 refresh.");
 }
 
 function removeTriggers() {
@@ -41,13 +51,10 @@ function removeTriggers() {
   logStatus("Triggers removed: " + removed);
 }
 
-/** Whether the scheduled refresh is currently installed. */
+/** Whether every schedule is installed (an older install without the 23:00 refresh counts as missing). */
 function areTriggersInstalled() {
-  const triggers = ScriptApp.getProjectTriggers();
-  for (const trigger of triggers) {
-    if (trigger.getHandlerFunction() === "scheduledFullRefresh") return true;
-  }
-  return false;
+  const installed = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+  return TRIGGER_HANDLERS.every(function (name) { return installed.indexOf(name) !== -1; });
 }
 
 /**
@@ -70,6 +77,11 @@ function ensureTriggersInstalled_() {
   } catch (err) {
     logStatus("Auto trigger install failed: " + err.message);
   }
+}
+
+/** Daily 23:00 rebuild: picks up figures FPL corrects late on the day a round ends. */
+function lateNightRefresh() {
+  runRefreshWithLock_("23:00 daily refresh");
 }
 
 /** Scheduled 6h rebuild. Wrapped so it can never overlap another refresh. */

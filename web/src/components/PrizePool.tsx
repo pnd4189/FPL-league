@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Trophy, Coins, Wallet, Crown } from 'lucide-react';
 import { PRIZE_STRUCTURE, INITIAL_PLAYERS, MONTH_RANGES } from '../data/initialData';
 import { MonthRange } from '../services/liveStandings';
-import { WeeklyWinner, MonthlyAward, ClassicStanding, H2HStanding } from '../types';
+import { WeeklyWinner, MonthlyAward, ClassicStanding, H2HStanding, H2HScheduleRow } from '../types';
 import { PlayerAvatar } from './PlayerAvatar';
-import { isGwSettled, isMonthSettled, isWinner, prizeShare } from '../services/prizes';
+import { isWinner, prizeShare } from '../services/prizes';
+import { monthAwardView, weeklyAwardView } from '../services/awards';
+import { fetchH2HSchedule } from '../services/fplApi';
 import { Reveal } from './scroll-reveal';
 import { DetailGrid, RankCard, RankCardList } from './RankCards';
 
@@ -23,7 +25,7 @@ interface PrizePoolProps {
   monthlyAwards?: MonthlyAward[];
   classicStandings?: ClassicStanding[];
   h2hStandings?: H2HStanding[];
-  /** Gameweeks FPL has finished: only their prizes are counted as won. */
+  /** Gameweeks FPL has finished: prizes of later weeks and months are counted but marked provisional. */
   finishedGws?: number;
   months?: MonthRange[];
   onSelectPlayer?: (id: number) => void;
@@ -38,28 +40,42 @@ export const PrizePool: React.FC<PrizePoolProps> = ({
   months = MONTH_RANGES,
   onSelectPlayer,
 }) => {
-  const settledWeekly = weeklyWinners.filter(w => isGwSettled(w.gw, finishedGws));
-  const settledMonthly = monthlyAwards.filter(m => isMonthSettled(m.monthName, months, finishedGws));
+  // The H2H draw decides the monthly H2H winner; the shared award rules need it, like the Nhất tháng tab.
+  const [schedule, setSchedule] = useState<H2HScheduleRow[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchH2HSchedule().then(rows => {
+      if (!cancelled) setSchedule(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Latest scores everywhere: the winners are the ones the Nhất tuần / Nhất tháng tabs show right now, a round or
+  // month still running included (its share is reported as provisional until FPL finishes it).
+  const weekViews = weeklyWinners.map(w => weeklyAwardView(w, classicStandings, finishedGws));
+  const monthViews = monthlyAwards.map(m => monthAwardView(m, months, classicStandings, schedule, finishedGws));
   const totalExpenses = PRIZE_STRUCTURE.prizes.reduce((sum, p) => sum + p.total, 0);
 
   // Calculate earnings for each of the 14 managers based on live loaded data
   const managerEarnings = INITIAL_PLAYERS.map(p => {
     // 1. Weekly Wins (50k pot, split evenly on a tie)
-    const weeklyWins = settledWeekly.filter(w => w.points > 0 && isWinner(w.winner, p.manager));
+    const weeklyWins = weekViews.filter(w => w.points > 0 && isWinner(w.winner, p.manager));
     const weeklyEarnings = weeklyWins.reduce(
       (sum, w) => sum + prizeShare(w.winner, p.manager, w.prize || 50000),
       0,
     );
 
     // 2. Monthly Classic Wins (100k pot, split evenly on a tie)
-    const monthlyClassicWins = settledMonthly.filter(m => m.classicPoints > 0 && isWinner(m.classicWinner, p.manager));
+    const monthlyClassicWins = monthViews.filter(m => m.classicPoints > 0 && isWinner(m.classicWinner, p.manager));
     const monthlyClassicEarnings = monthlyClassicWins.reduce(
       (sum, m) => sum + prizeShare(m.classicWinner, p.manager, m.classicPrize || 100000),
       0,
     );
 
     // 3. Monthly H2H Wins (100k pot, split evenly on a tie)
-    const monthlyH2HWins = settledMonthly.filter(m => m.h2hPoints > 0 && isWinner(m.h2hWinner, p.manager));
+    const monthlyH2HWins = monthViews.filter(m => m.h2hPoints > 0 && isWinner(m.h2hWinner, p.manager));
     const monthlyH2HEarnings = monthlyH2HWins.reduce(
       (sum, m) => sum + prizeShare(m.h2hWinner, p.manager, m.h2hPrize || 100000),
       0,
@@ -69,6 +85,11 @@ export const PrizePool: React.FC<PrizePoolProps> = ({
     const cupEarnings = 0;
     const seasonClassicEarnings = 0;
     const seasonH2HEarnings = 0;
+
+    const provisionalWon =
+      weeklyWins.filter(w => w.provisional).reduce((sum, w) => sum + prizeShare(w.winner, p.manager, w.prize || 50000), 0) +
+      monthlyClassicWins.filter(m => m.provisional).reduce((sum, m) => sum + prizeShare(m.classicWinner, p.manager, m.classicPrize || 100000), 0) +
+      monthlyH2HWins.filter(m => m.provisional).reduce((sum, m) => sum + prizeShare(m.h2hWinner, p.manager, m.h2hPrize || 100000), 0);
 
     const totalWon =
       weeklyEarnings +
@@ -100,6 +121,7 @@ export const PrizePool: React.FC<PrizePoolProps> = ({
       seasonClassicEarnings,
       seasonH2HEarnings,
       totalWon,
+      provisionalWon,
       classicRank: classicRecord?.rank || 14,
       h2hRank: h2hRecord?.rank || 14,
       paidFee: true,
@@ -113,6 +135,7 @@ export const PrizePool: React.FC<PrizePoolProps> = ({
   });
 
   const totalPrizeDistributed = managerEarnings.reduce((sum, m) => sum + m.totalWon, 0);
+  const totalProvisional = managerEarnings.reduce((sum, m) => sum + m.provisionalWon, 0);
   const topEarner = managerEarnings[0];
 
   return (
@@ -184,7 +207,10 @@ export const PrizePool: React.FC<PrizePoolProps> = ({
                 }}
               >
                 <Coins className="w-3.5 h-3.5" strokeWidth={1.5} />
-                <span>Đã giải ngân: {totalPrizeDistributed.toLocaleString('vi-VN')} đ / 7.000.000 đ</span>
+                <span>
+                  Đã trao: {totalPrizeDistributed.toLocaleString('vi-VN')} đ / 7.000.000 đ
+                  {totalProvisional > 0 ? ` (gồm ${totalProvisional.toLocaleString('vi-VN')} đ tạm tính, vòng/tháng chưa chốt)` : ''}
+                </span>
               </div>
             </div>
 
@@ -258,6 +284,7 @@ export const PrizePool: React.FC<PrizePoolProps> = ({
                     primaryUnit="VNĐ"
                     primaryTone="gold"
                     stats={[
+                      ...(p.provisionalWon > 0 ? [{ label: 'Tạm tính', value: vnd(p.provisionalWon), tone: 'tertiary' as const }] : []),
                       ...(p.weeklyCount > 0 ? [{ label: 'Tuần', value: `${p.weeklyCount} lần`, tone: 'primary' as const }] : []),
                       ...(p.monthlyClassicCount > 0
                         ? [{ label: 'Classic tháng', value: `${p.monthlyClassicCount} lần`, tone: 'primary' as const }]
@@ -478,6 +505,11 @@ export const PrizePool: React.FC<PrizePoolProps> = ({
                           <span className="text-[13px] font-normal" style={{ color: 'var(--text-muted)' }}>
                             VNĐ
                           </span>
+                          {p.provisionalWon > 0 && (
+                            <span className="block text-[12px] font-normal" style={{ color: 'var(--accent-tertiary)' }}>
+                              gồm {p.provisionalWon.toLocaleString('vi-VN')} đ tạm tính
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );

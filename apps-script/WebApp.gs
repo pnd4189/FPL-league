@@ -543,7 +543,7 @@ function getRefreshStatus_() {
       lastStatus: getStateProperty_("last_refresh_status", "never run"),
       latestGW: state ? state.displayGw : getStateProperty_("last_refresh_gw", ""),
       isLive: state ? state.isLive : false,
-      triggerStatus: areTriggersInstalled() ? "Installed (6h + hourly check)" : "Not installed",
+      triggerStatus: areTriggersInstalled() ? "Installed (6h + hourly check + 23:00 daily)" : "Not installed",
       cacheGeneration: getCacheGeneration_()
     }
   };

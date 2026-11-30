@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, Trophy, Swords, Award, Users, Info, CheckCircle2 } from 'lucide-react';
 import { MonthlyAward, ClassicStanding, H2HStanding, LiveGwData, H2HScheduleRow } from '../types';
 import { PlayerAvatar } from './PlayerAvatar';
-import { MONTH_RANGES, INITIAL_PLAYERS } from '../data/initialData';
+import { MONTH_RANGES } from '../data/initialData';
 import { fetchH2HSchedule } from '../services/fplApi';
 import { MonthRange } from '../services/liveStandings';
 import { SquadPopupWrap } from './SquadTooltip';
 import { Reveal } from './scroll-reveal';
+import { monthAwardView, monthResults } from '../services/awards';
 import { DetailGrid, RankCard, RankCardList } from './RankCards';
 
 interface MonthlyAwardsProps {
@@ -18,6 +19,8 @@ interface MonthlyAwardsProps {
   isLive?: boolean;
   live?: LiveGwData | null;
   months?: MonthRange[];
+  /** Gameweeks FPL has finished: a month with a later gameweek is shown as provisional. */
+  finishedGws?: number;
   onSelectPlayer?: (id: number) => void;
 }
 
@@ -29,6 +32,7 @@ export const MonthlyAwards: React.FC<MonthlyAwardsProps> = ({
   isLive = false,
   live = null,
   months = MONTH_RANGES,
+  finishedGws = 0,
   onSelectPlayer,
 }) => {
   // Open on the month currently being played rather than always August.
@@ -57,159 +61,26 @@ export const MonthlyAwards: React.FC<MonthlyAwardsProps> = ({
 
   const selectedMonthObj = months.find(m => m.name === selectedMonthName) || months[0];
 
-  // 1. Calculate Classic Monthly Standings for the selected month
-  // RULE: Ranked strictly by TOTAL POINTS (monthTotal) of all GWs in that month.
-  const classicMonthlyRankings = classicStandings.map(p => {
-    let monthTotal = 0;
-    let playedCount = 0;
-    const gwBreakdown: { gw: number; score: number | null }[] = [];
-
-    selectedMonthObj.gws.forEach(gw => {
-      const score = p.scores[gw - 1];
-      gwBreakdown.push({ gw, score });
-      if (score !== null) {
-        monthTotal += score;
-        playedCount++;
-      }
-    });
-
-    const average = playedCount > 0 ? (monthTotal / playedCount).toFixed(1) : '0.0';
-
-    return {
-      id: p.id,
-      manager: p.manager,
-      team: p.team,
-      avatarUrl: p.avatarUrl,
-      clubLogoUrl: p.clubLogoUrl,
-      favoriteClub: p.favoriteClub,
-      fanClubNickname: p.fanClubNickname,
-      clubColors: p.clubColors,
-      monthTotal,
-      playedCount,
-      average,
-      gwBreakdown,
-      overallTotal: p.total,
-    };
-  }).sort((a, b) => {
-    // Sort primarily by month total points
-    return b.monthTotal - a.monthTotal;
-  });
-
-  const topClassicScore = classicMonthlyRankings[0]?.monthTotal || 0;
-  const isClassicPlayed = classicMonthlyRankings[0]?.playedCount > 0;
-  const tiedClassicWinners = isClassicPlayed && topClassicScore > 0
-    ? classicMonthlyRankings.filter(p => p.monthTotal === topClassicScore)
-    : [classicMonthlyRankings[0]];
-  const isClassicTie = tiedClassicWinners.length > 1;
-  const classicPrizeEach = isClassicTie ? Math.floor(100000 / tiedClassicWinners.length) : 100000;
-
-  // 2. Calculate H2H Monthly Standings for the selected month based on round fixtures
-  // RULE: Ranked by 1. H2H Points -> 2. Goal Difference (GD) -> 3. Goals For (GF) -> 4. Classic Total
-  const h2hMonthlyRankings = INITIAL_PLAYERS.map(p => {
-    const classicRecord = classicStandings.find(c => c.id === p.id);
-    let won = 0;
-    let drawn = 0;
-    let lost = 0;
-    let gf = 0; // Points for (Total FPL score in month)
-    let ga = 0; // Points against (Opponents' FPL score in month)
-    let pCount = 0;
-
-    const gwResults: {
-      gw: number;
-      result: 'W' | 'D' | 'L' | '-';
-      myScore: number | null;
-      oppScore: number | null;
-      oppManager: string;
-      isHome: boolean;
-    }[] = [];
-
-    selectedMonthObj.gws.forEach(gw => {
-      const fixture = (schedule || []).find(m => m.gw === gw && (m.homeId === p.id || m.awayId === p.id));
-      const isHome = fixture ? fixture.homeId === p.id : true;
-      const opp = fixture ? { id: isHome ? fixture.awayId : fixture.homeId } : null;
-      const oppStanding = opp ? classicStandings.find(c => c.id === opp.id) : null;
-
-      const myScore = classicRecord ? classicRecord.scores[gw - 1] : null;
-      const oppScore = oppStanding ? oppStanding.scores[gw - 1] : null;
-
-      if (myScore !== null && oppScore !== null) {
-        pCount++;
-        gf += myScore;
-        ga += oppScore;
-        const oppManager = INITIAL_PLAYERS.find(ip => ip.id === opp?.id)?.manager || '';
-        if (myScore > oppScore) {
-          won++;
-          gwResults.push({ gw, result: 'W', myScore, oppScore, oppManager, isHome });
-        } else if (myScore === oppScore) {
-          drawn++;
-          gwResults.push({ gw, result: 'D', myScore, oppScore, oppManager, isHome });
-        } else {
-          lost++;
-          gwResults.push({ gw, result: 'L', myScore, oppScore, oppManager, isHome });
-        }
-      } else {
-        gwResults.push({
-          gw,
-          result: '-',
-          myScore: null,
-          oppScore: null,
-          oppManager: INITIAL_PLAYERS.find(ip => ip.id === opp?.id)?.manager || '',
-          isHome,
-        });
-      }
-    });
-
-    const gd = gf - ga;
-    const h2hPts = won * 3 + drawn * 1;
-    const monthClassicTotal = classicMonthlyRankings.find(c => c.id === p.id)?.monthTotal || 0;
-
-    return {
-      id: p.id,
-      manager: p.manager,
-      team: p.team,
-      avatarUrl: p.avatarUrl,
-      clubLogoUrl: p.clubLogoUrl,
-      favoriteClub: p.favoriteClub,
-      fanClubNickname: p.fanClubNickname,
-      clubColors: p.clubColors,
-      pCount,
-      won,
-      drawn,
-      lost,
-      gf,
-      ga,
-      gd,
-      h2hPts,
-      monthClassicTotal,
-      gwResults,
-    };
-  }).sort((a, b) => {
-    // MONTHLY H2H rule — intentionally different from the overall H2H League
-    // tab (which ranks by the official FPL rule: H2H Pts → Classic Total).
-    // Here GD decides ties; classic total is only the LAST tie level. Keep as
-    // is — do not use classic total as the primary tiebreak.
-    // 1. H2H Points
-    if (b.h2hPts !== a.h2hPts) return b.h2hPts - a.h2hPts;
-    // 2. Goal Difference (GD) - Higher GD wins!
-    if (b.gd !== a.gd) return b.gd - a.gd;
-    // 3. Goals For (GF)
-    if (b.gf !== a.gf) return b.gf - a.gf;
-    // 4. Classic Month Total
-    return b.monthClassicTotal - a.monthClassicTotal;
-  });
-
-  const topH2HPts = h2hMonthlyRankings[0]?.h2hPts || 0;
-  const topH2HGD = h2hMonthlyRankings[0]?.gd || 0;
-  const topH2HGF = h2hMonthlyRankings[0]?.gf || 0;
-  const topH2HClassic = h2hMonthlyRankings[0]?.monthClassicTotal || 0;
-  const isH2HPlayed = h2hMonthlyRankings[0]?.pCount > 0;
-
-  // Joint winners only if H2H points AND GD AND GF AND Classic points are all completely equal
-  const tiedH2HWinners = isH2HPlayed && topH2HPts > 0
-    ? h2hMonthlyRankings.filter(p => p.h2hPts === topH2HPts && p.gd === topH2HGD && p.gf === topH2HGF && p.monthClassicTotal === topH2HClassic)
-    : [h2hMonthlyRankings[0]];
-  const isH2HTie = tiedH2HWinners.length > 1;
-  const h2hPrizeEach = isH2HTie ? Math.floor(100000 / tiedH2HWinners.length) : 100000;
+  // Rankings and winners come from the shared award rules, so this tab, Tổng quan and Quỹ thưởng always agree.
+  const {
+    classicMonthlyRankings,
+    h2hMonthlyRankings,
+    topClassicScore,
+    isClassicPlayed,
+    tiedClassicWinners,
+    isClassicTie,
+    classicPrizeEach,
+    topH2HPts,
+    topH2HGD,
+    topH2HGF,
+    topH2HClassic,
+    isH2HPlayed,
+    tiedH2HWinners,
+    isH2HTie,
+    h2hPrizeEach,
+  } = monthResults(selectedMonthObj, classicStandings, schedule);
+  // The 10-month summary shows the same live winners; the sheet rows only fill what is not loaded yet.
+  const awardViews = awards.map(a => monthAwardView(a, months, classicStandings, schedule, finishedGws));
 
   return (
     <div className="space-y-8 md:space-y-10">
@@ -1092,7 +963,7 @@ export const MonthlyAwards: React.FC<MonthlyAwardsProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {awards.map((m, idx) => (
+            {awardViews.map((m, idx) => (
               <div
                 key={idx}
                 onClick={() => chooseMonth(m.monthName)}
@@ -1163,7 +1034,7 @@ export const MonthlyAwards: React.FC<MonthlyAwardsProps> = ({
                             <span>Đã chuyển thưởng</span>
                           </>
                         ) : (
-                          <span>Chưa trao giải</span>
+                          <span>{m.provisional && m.classicPoints > 0 ? 'Tạm tính, tháng chưa kết thúc' : 'Chưa trao giải'}</span>
                         )}
                       </div>
                     </div>
@@ -1205,7 +1076,7 @@ export const MonthlyAwards: React.FC<MonthlyAwardsProps> = ({
                             <span>Đã chuyển thưởng</span>
                           </>
                         ) : (
-                          <span>Chưa trao giải</span>
+                          <span>{m.provisional && m.h2hPoints > 0 ? 'Tạm tính, tháng chưa kết thúc' : 'Chưa trao giải'}</span>
                         )}
                       </div>
                     </div>

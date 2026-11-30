@@ -457,6 +457,7 @@ export const App: React.FC = () => {
             isLive={isLiveNow}
             live={live}
             months={months}
+            finishedGws={finishedGws}
             onSelectPlayer={id => setSelectedPlayerId(id)}
           />
         )}

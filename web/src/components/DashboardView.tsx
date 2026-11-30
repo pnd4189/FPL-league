@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Trophy, Swords, Zap, Calendar, ArrowUpRight } from 'lucide-react';
 import {
   ClassicStanding,
@@ -6,11 +6,14 @@ import {
   WeeklyWinner,
   MonthlyAward,
   LeagueDashboardData,
+  H2HScheduleRow,
 } from '../types';
 import { PlayerAvatar } from './PlayerAvatar';
 import { MonthRange } from '../services/liveStandings';
 import { MONTH_RANGES } from '../data/initialData';
 import { Reveal } from './scroll-reveal';
+import { fetchH2HSchedule } from '../services/fplApi';
+import { monthAwardView, weeklyAwardView } from '../services/awards';
 
 interface DashboardViewProps {
   dashboard: LeagueDashboardData;
@@ -21,7 +24,7 @@ interface DashboardViewProps {
   currentGW?: number;
   isLive?: boolean;
   months?: MonthRange[];
-  /** Gameweeks FPL has finished; the "latest weekly winner" is the last of these. */
+  /** Gameweeks FPL has finished: a later week or month is marked provisional. */
   finishedGws?: number;
   onSelectTab: (tab: string) => void;
   onSelectPlayer: (id: number) => void;
@@ -47,12 +50,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const maxClassic = Math.max(top5Classic[0]?.total || 1, 1);
   const maxH2H = Math.max(top5H2H[0]?.points || 1, 1);
 
-  const latestWinner =
-    [...weeklyWinners].reverse().find((w) => w.points > 0 && w.gw <= finishedGws) || weeklyWinners[0];
+  // The H2H draw decides the monthly H2H winner; the shared award rules need it, like the Nhất tháng tab.
+  const [schedule, setSchedule] = useState<H2HScheduleRow[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchH2HSchedule().then((rows) => {
+      if (!cancelled) setSchedule(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Latest scores everywhere: the round in progress counts as soon as it has points (marked provisional).
+  const weekViews = weeklyWinners.map((w) => weeklyAwardView(w, classicStandings, finishedGws));
+  const latestWinner = [...weekViews].reverse().find((w) => w.points > 0) || weekViews[0];
   const monthInPlay = months.find((m) => m.gws.includes(currentGW));
-  const currentMonth =
+  const monthAward =
     (monthInPlay && monthlyAwards.find((a) => a.monthName === monthInPlay.name)) ||
     monthlyAwards[0];
+  const currentMonth = monthAward && monthAwardView(monthAward, months, classicStandings, schedule, finishedGws);
 
   const podiumCards = [
     {
@@ -260,7 +277,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       color: 'var(--accent-primary)',
                     }}
                   >
-                    +50.000đ
+                    +50.000đ{latestWinner?.provisional ? ' · tạm tính' : ''}
                   </span>
                 </div>
 
