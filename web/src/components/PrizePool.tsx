@@ -1,9 +1,10 @@
 import React from 'react';
 import { Trophy, Coins, Wallet, Crown } from 'lucide-react';
-import { PRIZE_STRUCTURE, INITIAL_PLAYERS } from '../data/initialData';
+import { PRIZE_STRUCTURE, INITIAL_PLAYERS, MONTH_RANGES } from '../data/initialData';
+import { MonthRange } from '../services/liveStandings';
 import { WeeklyWinner, MonthlyAward, ClassicStanding, H2HStanding } from '../types';
 import { PlayerAvatar } from './PlayerAvatar';
-import { isWinner, prizeShare } from '../services/prizes';
+import { isGwSettled, isMonthSettled, isWinner, prizeShare } from '../services/prizes';
 import { Reveal } from './scroll-reveal';
 import { DetailGrid, RankCard, RankCardList } from './RankCards';
 
@@ -22,6 +23,9 @@ interface PrizePoolProps {
   monthlyAwards?: MonthlyAward[];
   classicStandings?: ClassicStanding[];
   h2hStandings?: H2HStanding[];
+  /** Gameweeks FPL has finished: only their prizes are counted as won. */
+  finishedGws?: number;
+  months?: MonthRange[];
   onSelectPlayer?: (id: number) => void;
 }
 
@@ -30,28 +34,32 @@ export const PrizePool: React.FC<PrizePoolProps> = ({
   monthlyAwards = [],
   classicStandings = [],
   h2hStandings = [],
+  finishedGws = 0,
+  months = MONTH_RANGES,
   onSelectPlayer,
 }) => {
+  const settledWeekly = weeklyWinners.filter(w => isGwSettled(w.gw, finishedGws));
+  const settledMonthly = monthlyAwards.filter(m => isMonthSettled(m.monthName, months, finishedGws));
   const totalExpenses = PRIZE_STRUCTURE.prizes.reduce((sum, p) => sum + p.total, 0);
 
   // Calculate earnings for each of the 14 managers based on live loaded data
   const managerEarnings = INITIAL_PLAYERS.map(p => {
     // 1. Weekly Wins (50k pot, split evenly on a tie)
-    const weeklyWins = weeklyWinners.filter(w => w.points > 0 && isWinner(w.winner, p.manager));
+    const weeklyWins = settledWeekly.filter(w => w.points > 0 && isWinner(w.winner, p.manager));
     const weeklyEarnings = weeklyWins.reduce(
       (sum, w) => sum + prizeShare(w.winner, p.manager, w.prize || 50000),
       0,
     );
 
     // 2. Monthly Classic Wins (100k pot, split evenly on a tie)
-    const monthlyClassicWins = monthlyAwards.filter(m => m.classicPoints > 0 && isWinner(m.classicWinner, p.manager));
+    const monthlyClassicWins = settledMonthly.filter(m => m.classicPoints > 0 && isWinner(m.classicWinner, p.manager));
     const monthlyClassicEarnings = monthlyClassicWins.reduce(
       (sum, m) => sum + prizeShare(m.classicWinner, p.manager, m.classicPrize || 100000),
       0,
     );
 
     // 3. Monthly H2H Wins (100k pot, split evenly on a tie)
-    const monthlyH2HWins = monthlyAwards.filter(m => m.h2hPoints > 0 && isWinner(m.h2hWinner, p.manager));
+    const monthlyH2HWins = settledMonthly.filter(m => m.h2hPoints > 0 && isWinner(m.h2hWinner, p.manager));
     const monthlyH2HEarnings = monthlyH2HWins.reduce(
       (sum, m) => sum + prizeShare(m.h2hWinner, p.manager, m.h2hPrize || 100000),
       0,

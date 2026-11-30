@@ -304,6 +304,8 @@ export const App: React.FC = () => {
     live?.gw ||
     (typeof dashboard.currentGW === 'number' ? dashboard.currentGW : dashboard.gwsCompleted || 1);
   const currentMonthName = monthOfGw(currentGW, months).name;
+  // Prizes are owed only for gameweeks FPL has finished; the live payload knows first, the dashboard is the fallback.
+  const finishedGws = live?.finishedGws ?? dashboard.gwsCompleted ?? 0;
   const isLiveNow = !!live?.isLive;
 
   // The upcoming gameweek that AI Chat & Tactical Advisor advise for:
@@ -399,6 +401,7 @@ export const App: React.FC = () => {
             currentGW={currentGW}
             isLive={isLiveNow}
             months={months}
+            finishedGws={finishedGws}
             onSelectTab={setActiveTab}
             onSelectPlayer={id => setSelectedPlayerId(id)}
           />
@@ -439,6 +442,7 @@ export const App: React.FC = () => {
             currentGW={currentGW}
             isLive={isLiveNow}
             live={live}
+            finishedGws={finishedGws}
             onSelectPlayer={id => setSelectedPlayerId(id)}
           />
         )}
@@ -465,6 +469,8 @@ export const App: React.FC = () => {
             monthlyAwards={monthlyAwards}
             classicStandings={liveClassicStandings}
             h2hStandings={liveH2HStandings}
+            finishedGws={finishedGws}
+            months={months}
             onSelectPlayer={id => setSelectedPlayerId(id)}
           />
         )}

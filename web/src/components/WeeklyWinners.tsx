@@ -3,7 +3,7 @@ import { Zap, Trophy, Award, CheckCircle2, Clock, ChevronLeft, ChevronRight, Use
 import { WeeklyWinner, ClassicStanding, LiveGwData } from '../types';
 import { PlayerAvatar } from './PlayerAvatar';
 import { SquadPopupWrap } from './SquadTooltip';
-import { shareAmount } from '../services/prizes';
+import { isGwSettled, shareAmount } from '../services/prizes';
 import { Reveal } from './scroll-reveal';
 import { RankCard, RankCardList } from './RankCards';
 
@@ -13,6 +13,8 @@ interface WeeklyWinnersProps {
   currentGW?: number | string;
   isLive?: boolean;
   live?: LiveGwData | null;
+  /** Gameweeks FPL has finished: only their prizes count as recorded. */
+  finishedGws?: number;
   onSelectPlayer?: (id: number) => void;
 }
 
@@ -22,6 +24,7 @@ export const WeeklyWinners: React.FC<WeeklyWinnersProps> = ({
   currentGW = 1,
   isLive = false,
   live = null,
+  finishedGws = 0,
   onSelectPlayer,
 }) => {
   const activeGWNumber = typeof currentGW === 'number' ? currentGW : 1;
@@ -39,7 +42,7 @@ export const WeeklyWinners: React.FC<WeeklyWinnersProps> = ({
     setSelectedGW(next);
   };
 
-  const totalPrizeDistributed = winners.filter(w => w.points > 0).length * 50000;
+  const totalPrizeDistributed = winners.filter(w => w.points > 0 && isGwSettled(w.gw, finishedGws)).length * 50000;
 
   // Calculate live ranking of 14 managers for selectedGW
   const roundRankings = classicStandings.map(p => {

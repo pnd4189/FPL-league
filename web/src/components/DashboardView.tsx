@@ -21,6 +21,8 @@ interface DashboardViewProps {
   currentGW?: number;
   isLive?: boolean;
   months?: MonthRange[];
+  /** Gameweeks FPL has finished; the "latest weekly winner" is the last of these. */
+  finishedGws?: number;
   onSelectTab: (tab: string) => void;
   onSelectPlayer: (id: number) => void;
 }
@@ -33,6 +35,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   currentGW = 1,
   isLive = false,
   months = MONTH_RANGES,
+  finishedGws = 0,
   onSelectTab,
   onSelectPlayer,
 }) => {
@@ -45,7 +48,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const maxH2H = Math.max(top5H2H[0]?.points || 1, 1);
 
   const latestWinner =
-    [...weeklyWinners].reverse().find((w) => w.points > 0) || weeklyWinners[0];
+    [...weeklyWinners].reverse().find((w) => w.points > 0 && w.gw <= finishedGws) || weeklyWinners[0];
   const monthInPlay = months.find((m) => m.gws.includes(currentGW));
   const currentMonth =
     (monthInPlay && monthlyAwards.find((a) => a.monthName === monthInPlay.name)) ||
