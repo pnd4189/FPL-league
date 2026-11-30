@@ -6,7 +6,7 @@ Google Apps Script (backend) + React/Vite/Tailwind (frontend) dashboard for the 
 
 **Google Sheet ID:** `1QgE5GaFRSf9Qhv7KuD5UOccoMsxmM_98muPurRB2UHE`
 **Apps Script Project ID:** `1PWY1iR5xdzuQYMCDnX62a7__I03nuBWuLL5feES6cpEb_V31kGp9JA8R`
-**Web App API:** `https://script.google.com/macros/s/AKfycbwGzMZQ3uNzF41GbcSbxQe5dtoq7lDIHa7jq86JAfTNX9-ph9dnmOR4g-X3aaRKRAwm4w/exec`
+**Web App API:** `https://script.google.com/macros/s/AKfycbwwMl1mxX-q7CJHNgpB5xAUYHdwfjg8zBrgqDhNKsVc84nIi9uKzmIIkoyfgpPHigmWSg/exec`
 
 ## Structure
 
@@ -121,9 +121,9 @@ cd web && npx vercel@latest --prod
 
 # Push Apps Script changes (gws CLI is authenticated with script.projects scope)
 SID=1PWY1iR5xdzuQYMCDnX62a7__I03nuBWuLL5feES6cpEb_V31kGp9JA8R
-DID=AKfycbwGzMZQ3uNzF41GbcSbxQe5dtoq7lDIHa7jq86JAfTNX9-ph9dnmOR4g-X3aaRKRAwm4w
+DID=AKfycbwwMl1mxX-q7CJHNgpB5xAUYHdwfjg8zBrgqDhNKsVc84nIi9uKzmIIkoyfgpPHigmWSg
 gws script +push --script "$SID" --dir apps-script
-# Pushing alone does not change the live web app — cut a version and repoint
+# Pushing alone does not change the live web app (deployed by phamngocdungdatc since 2026-11-30; old pndhtcv deployment retired) — cut a version and repoint
 # the deployment, then allow ~1 min for Google to propagate it.
 gws script projects versions create --params "{\"scriptId\":\"$SID\"}" --json '{"description":"..."}'
 gws script projects deployments update --params "{\"scriptId\":\"$SID\",\"deploymentId\":\"$DID\"}" \

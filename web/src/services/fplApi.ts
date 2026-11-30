@@ -20,7 +20,7 @@ import {
   NEUTRAL_CLUB_VISUALS,
 } from '../data/initialData';
 
-const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwGzMZQ3uNzF41GbcSbxQe5dtoq7lDIHa7jq86JAfTNX9-ph9dnmOR4g-X3aaRKRAwm4w/exec';
+const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwwMl1mxX-q7CJHNgpB5xAUYHdwfjg8zBrgqDhNKsVc84nIi9uKzmIIkoyfgpPHigmWSg/exec';
 
 // The Apps Script web app is public by design, so this key only guards against
 // accidental refreshes — it is not a secret. Override per environment if needed.
